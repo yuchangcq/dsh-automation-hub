@@ -1,0 +1,4 @@
+- insert:
+    - id: dsh-automation-hub
+      name: 'dsh-automation-hub'
+      config: {}

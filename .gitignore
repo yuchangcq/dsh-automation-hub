@@ -1,0 +1,10 @@
+node_modules/
+*.tgz
+release/
+coverage/
+.env
+.env.*
+.npmrc
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,82 @@
+# DSH Automation Hub · 自动化任务中心
+
+[![CI](https://github.com/yuchangcq/dsh-automation-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/yuchangcq/dsh-automation-hub/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+一个面向 [DeepSeek Harness（DSH）](https://github.com/deepseek-ai/deepseek-harness) 的原生自动化任务管理增强插件。
+
+Automation Hub adds a sidebar workspace for native DSH scheduled tasks. It manages the existing Host Schedule records directly: there is no second timer, task store, or migration. Labels are optional local metadata kept in the browser.
+
+## 功能
+
+- **集中查看**：在左侧栏「自动化任务中心」查看全部原生任务、状态统计和下次投递时间，可搜索并按状态、工作区、分组和标签筛选。
+- **本地分类**：为任务设置分组、标签，支持保存分类或追加标签；分类只写入当前浏览器的本地存储。
+- **任务操作**：新建、编辑、暂停、恢复、立即执行、删除任务，以及打开关联会话。编辑内容时不会重置未修改的定时规则或投递目标。
+- **批量管理**：按任务状态计算可暂停、可恢复、可删除的数量，只提交适用任务；逐项报告部分失败原因。
+- **安全确认**：单项和批量删除都需要确认，并显示任务名称或清单；写操作期间禁用重复触发。
+- **月历预览**：按浏览器本地日期显示当月计划、星期表头、今日标记和每日次数；无法完整预测的复杂规则会明确列出，只显示宿主提交的下一次投递。
+- **投递记录**：查看已保存的投递时间、会话、指令快照和保留规则，可加载更多并打开接收会话。
+- **中英文界面与无障碍**：中英文文案跟随 DSH；对话框支持标题关联、Escape 关闭、Tab 焦点循环和焦点恢复。
+
+## 安装
+
+需要 DSH **0.3.0-rc.4** 或同一 `0.3.x` 兼容线。已在 DSH Desktop `0.3.0-rc.4` 中验证加载和启用；其他宿主版本未逐一实测。
+
+### 方式一：GitHub Release 预构建包（推荐）
+
+```powershell
+dsh plugin --profile web add https://github.com/yuchangcq/dsh-automation-hub/releases/download/v1.0.0/dsh-automation-hub-1.0.0.tgz
+```
+
+将 `web` 替换为你的 DSH profile 名称（例如本机 Desktop 使用 `desktop`）。安装后按 DSH 提示重新组合或重启，在左侧栏打开「自动化任务中心」。
+
+### 方式二：从固定版本源码安装
+
+```powershell
+dsh plugin --profile web add github:yuchangcq/dsh-automation-hub#v1.0.0
+```
+
+仓库已提交构建后的 `client.js`，安装不需要运行构建脚本，也没有运行时 npm 依赖。
+
+如果 `dsh-automation-hub@1.0.0` 已可从 npm registry 获取，也可以使用 `dsh plugin --profile web add dsh-automation-hub@1.0.0`。
+
+## 使用
+
+1. 在 DSH 左侧栏点击 **自动化任务中心**；官方 **自动化任务** 入口仍然保留，两者读写同一组任务。
+2. 用搜索和筛选定位任务，点击行内操作编辑、立即执行、查看投递记录或打开关联会话。
+3. 勾选任务后可批量暂停、恢复、删除，或为选中的可见任务保存分组和标签。
+4. 打开 **月历** 查看计划预览；点击事件可打开对应任务。
+
+## 数据与权限
+
+- 插件通过 DSH 的 `schedule` 远程服务读取任务、投递历史并提交用户操作；调度、持久化和重启恢复由 DSH 原生服务负责。
+- 分组和标签保存在当前浏览器的 `localStorage` 键 `local.automationHub.labels.v1` 中，不随 DSH 配置同步，也不跨浏览器共享。删除标签不会删除原生任务。
+- 插件代码不发起第三方网络请求，不收集遥测，不包含凭据或安装脚本。
+- 首次使用前建议备份 DSH profile；批量删除不可撤销。
+
+## 功能边界
+
+- 投递记录只表示指令已进入接收会话的收件箱，**不代表 Agent 已成功完成业务任务**。
+- 月历是计划预览，不是执行保证；复杂 RRULE 或较早的 COUNT 锚点可能降级为只显示下次投递。
+- 宿主关闭后不执行调度；重启后的补投行为由 DSH 原生服务决定。
+- 本插件不是 DeepSeek 官方产品。
+
+## 开发与测试
+
+需要 Node.js 22.19 或更新版本。
+
+```powershell
+npm ci --ignore-scripts
+npm test
+npm run build
+```
+
+- `npm test`：28 项自动化测试，覆盖日历/时区/夏令时/重复规则、编辑请求、错误映射、目录加载状态、标签、筛选与批量适用性。
+- `npm run build`：使用固定版本 esbuild 将 JSX 源码打包为 DSH 客户端模块；开发依赖不随发布包安装。
+- CI 在 Node 22 与 24 上运行测试并检查已提交的 `client.js` 与源码一致。
+
+## 许可证
+
+[MIT](LICENSE) © 2026 yuchangcq
+
+[![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
