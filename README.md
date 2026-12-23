@@ -1,6 +1,7 @@
 # DSH Automation Hub · 自动化任务中心
 
 [![CI](https://github.com/yuchangcq/dsh-automation-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/yuchangcq/dsh-automation-hub/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/dsh-automation-hub)](https://www.npmjs.com/package/dsh-automation-hub)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 一个面向 [DeepSeek Harness（DSH）](https://github.com/deepseek-ai/deepseek-harness) 的原生自动化任务管理增强插件。
@@ -22,23 +23,27 @@ Automation Hub adds a sidebar workspace for native DSH scheduled tasks. It manag
 
 需要 DSH **0.3.0-rc.4** 或同一 `0.3.x` 兼容线。已在 DSH Desktop `0.3.0-rc.4` 中验证加载和启用；其他宿主版本未逐一实测。
 
-### 方式一：GitHub Release 预构建包（推荐）
+### 方式一：npm 安装（推荐）
+
+```powershell
+dsh plugin --profile web add dsh-automation-hub@1.0.0
+```
+
+npm 包：[dsh-automation-hub@1.0.0](https://www.npmjs.com/package/dsh-automation-hub/v/1.0.0)。
+
+### 方式二：GitHub Release 预构建包
 
 ```powershell
 dsh plugin --profile web add https://github.com/yuchangcq/dsh-automation-hub/releases/download/v1.0.0/dsh-automation-hub-1.0.0.tgz
 ```
 
-将 `web` 替换为你的 DSH profile 名称（例如本机 Desktop 使用 `desktop`）。安装后按 DSH 提示重新组合或重启，在左侧栏打开「自动化任务中心」。
-
-### 方式二：从固定版本源码安装
+### 方式三：从固定版本源码安装
 
 ```powershell
 dsh plugin --profile web add github:yuchangcq/dsh-automation-hub#v1.0.0
 ```
 
-仓库已提交构建后的 `client.js`，安装不需要运行构建脚本，也没有运行时 npm 依赖。
-
-如果 `dsh-automation-hub@1.0.0` 已可从 npm registry 获取，也可以使用 `dsh plugin --profile web add dsh-automation-hub@1.0.0`。
+将 `web` 替换为你的 DSH profile 名称（例如本机 Desktop 使用 `desktop`）。安装后按 DSH 提示重新组合或重启，在左侧栏打开「自动化任务中心」。仓库已提交构建后的 `client.js`，安装不需要运行构建脚本，也没有运行时 npm 依赖。
 
 ## 使用
 
