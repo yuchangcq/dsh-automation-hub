@@ -23,6 +23,7 @@ export function createDraft(task, now = Date.now()) {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   const start = localDateTime(nextHour).slice(0, 10).replaceAll("-", "") + "T090000";
   const dtstart = zone === "UTC" ? `DTSTART:${start}Z` : `DTSTART;TZID=${zone}:${start}`;
+  const create = task?.target.kind === "session" ? undefined : task?.target.create;
   return {
     title: task?.title ?? "", prompt: task?.prompt ?? "",
     kind: once ? "at" : task?.kind ?? "daily",
@@ -33,7 +34,9 @@ export function createDraft(task, now = Date.now()) {
     interval: String(seconds / units[unit]), unit,
     expression: task?.expression ?? "0 9 * * 1-5",
     rrule: task?.rrule ?? `${dtstart}\nRRULE:FREQ=WEEKLY;BYDAY=MO`,
-    target: task?.target.kind ?? "new_once", cwd: task?.target.create?.cwd ?? "",
+    // workspaceId identifies a Workspace for a new destination. cwd is only the
+    // directory of an ungrouped destination (or a pre-v3 stored target kept for display).
+    target: task?.target.kind ?? "new_once", workspaceId: create?.workspaceId ?? "", cwd: create?.cwd ?? "",
   };
 }
 
@@ -141,6 +144,9 @@ export function buildRequest(draft, task, now = Date.now()) {
   }
   if (!["new", "new_once"].includes(draft.target)) return issue("target", "invalidTarget");
   const target = { kind: draft.target };
-  if (draft.cwd) target.create = { cwd: draft.cwd };
+  // DSH 0.4: workspace membership is named by id; cwd only names a directory for a Session that belongs to no Workspace.
+  // Never send both: a stale cwd from an old draft must not override or accompany the chosen Workspace.
+  if (draft.workspaceId) target.create = { workspaceId: draft.workspaceId };
+  else if (draft.cwd) target.create = { cwd: draft.cwd };
   return { request: { ...patch, target } };
 }

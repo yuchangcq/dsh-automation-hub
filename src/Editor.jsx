@@ -37,6 +37,7 @@ export const editorI18n = {
     "edit.rule": "RRULE 规则",
     "edit.ruleHint": "第一行 DTSTART 指定时区和开始时间，第二行 RRULE 指定重复方式。",
     "edit.workspace": "工作区",
+    "edit.workspaceMissing": "工作区已删除",
     "edit.default": "使用 DSH 默认目录",
     "edit.target": "投递方式",
     "edit.new_once": "首次新建，之后复用会话",
@@ -95,6 +96,7 @@ export const editorI18n = {
     "edit.rule": "RRULE definition",
     "edit.ruleHint": "Use DTSTART for the time and zone, then RRULE for the recurrence on the next line.",
     "edit.workspace": "Workspace",
+    "edit.workspaceMissing": "Deleted workspace",
     "edit.default": "DSH default directory",
     "edit.target": "Destination",
     "edit.new_once": "Create once and reuse",
@@ -154,6 +156,8 @@ export function Editor({ task, workspaces, onSave, onCancel, busy, t }) {
     onSave(result.request);
   }
   const { kind } = draft;
+  const selectedWorkspace = draft.workspaceId ? workspaces.find(w => w.workspaceId === draft.workspaceId) : undefined;
+  const workspaceLabel = w => w.title && w.title !== w.path ? `${w.title} · ${w.path}` : (w.title || w.path || w.workspaceId);
   const zone = (
     <label className="ah-field">{t("edit.zone")}
       <input {...bind("timeZone")} placeholder={t("edit.zoneHint")} list={zoneList} spellCheck={false} />
@@ -220,13 +224,14 @@ export function Editor({ task, workspaces, onSave, onCancel, busy, t }) {
         <span className="ah-note">{t("edit.ruleHint")}</span>
       </label>}
       {original ? <div className="ah-note" style={{ overflowWrap: "anywhere" }}>
-        {t("edit.keep")} · {t(`edit.${draft.target}`)}{draft.cwd && ` · ${draft.cwd}`}
+        {t("edit.keep")} · {t(`edit.${draft.target}`)}
+        {selectedWorkspace ? ` · ${workspaceLabel(selectedWorkspace)}` : draft.workspaceId ? ` · ${t("edit.workspaceMissing")}` : draft.cwd ? ` · ${draft.cwd}` : ""}
       </div> : <div className="ah-pair">
         <label className="ah-field">{t("edit.workspace")}
-          <select {...bind("cwd")} title={draft.cwd || t("edit.default")}>
+          <select {...bind("workspaceId")} title={selectedWorkspace ? workspaceLabel(selectedWorkspace) : draft.workspaceId ? t("edit.workspaceMissing") : t("edit.default")}>
             <option value="">{t("edit.default")}</option>
-            {workspaces.map(({ title, path }) => <option key={path} value={path}>{title && title !== path ? `${title} · ${path}` : path}</option>)}
-            {draft.cwd && !workspaces.some(w => w.path === draft.cwd) && <option value={draft.cwd}>{draft.cwd}</option>}
+            {workspaces.map(w => <option key={w.workspaceId} value={w.workspaceId}>{workspaceLabel(w)}</option>)}
+            {draft.workspaceId && !selectedWorkspace && <option value={draft.workspaceId}>{t("edit.workspaceMissing")}</option>}
           </select>
         </label>
         <label className="ah-field">{t("edit.target")}

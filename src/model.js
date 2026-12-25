@@ -21,20 +21,39 @@ export function writeLabels(store, ids, { group, tags, add = false }) {
   }
   store.setItem(storageKey, JSON.stringify([...data])); return data
 }
-export function describeTasks(tasks, labels, workspaces, sessions) {
-  const byPath = new Map(workspaces.map(w => [w.path, w.title]))
-  const bySession = new Map(workspaces.flatMap(w => (w.sessionIds ?? []).map(id => [id, w.path])))
+export function describeTasks(tasks, labels, workspaces, sessions, workspaceReady = true) {
+  const byId = new Map(workspaces.map(w => [w.workspaceId, w]))
+  const bySession = new Map(workspaces.flatMap(w => (w.sessionIds ?? []).map(id => [id, w.workspaceId])))
   const order = {active: 0, paused: 1, ended: 2}
   return tasks.map(task => {
     const sid = targetId(task)
-    const path = task.target.kind === 'session' ? bySession.get(sid) || sessions?.byId?.[sid]?.cwd : task.target.create?.cwd
+    let workspaceId = ''
+    let path = ''
+    if (task.target.kind === 'session') {
+      workspaceId = bySession.get(sid) || ''
+      path = byId.get(workspaceId)?.path || sessions?.byId?.[sid]?.cwd || ''
+    } else {
+      const create = task.target.create ?? {}
+      if (create.workspaceId) {
+        workspaceId = create.workspaceId
+        path = byId.get(workspaceId)?.path || ''
+      } else if (create.cwd) {
+        // A directory destination belongs to no Workspace; never infer one from a matching path.
+        path = create.cwd
+      }
+    }
+    const workspace = byId.get(workspaceId)
     const {group, tags} = labels.get(task.id) ?? {group: '', tags: []}
-    return { task, group, tags, path: path || '', workspace: byPath.get(path) || path || '' }
+    return {
+      task, group, tags, workspaceId, path: path || '',
+      workspace: workspace ? workspace.title || workspace.path || workspaceId : '',
+      workspaceMissing: Boolean(workspaceReady && workspaceId && !workspace),
+    }
   }).sort((a,b) => order[a.task.status] - order[b.task.status] || next(a.task) - next(b.task))
 }
 export function filterRows(rows, { search, state, group, tag, workspace }) {
   const q = search.trim().toLocaleLowerCase()
-  return rows.filter(row => (state === 'all' || state === row.task.status) && (!group || (group === '-' ? !row.group : row.group === group)) && (!tag || row.tags.includes(tag)) && (!workspace || (workspace === '-' ? !row.path : row.path === workspace)) && (!q || [row.task.title, row.task.prompt, row.task.id, targetId(row.task), row.group, ...row.tags, row.workspace, row.path].some(value => String(value ?? '').toLocaleLowerCase().includes(q))))
+  return rows.filter(row => (state === 'all' || state === row.task.status) && (!group || (group === '-' ? !row.group : row.group === group)) && (!tag || row.tags.includes(tag)) && (!workspace || (workspace === '-' ? !row.workspaceId : row.workspaceId === workspace)) && (!q || [row.task.title, row.task.prompt, row.task.id, targetId(row.task), row.group, ...row.tags, row.workspace, row.path].some(value => String(value ?? '').toLocaleLowerCase().includes(q))))
 }
 export function eligible(task, action) {
   if (task.executionActive) return false
@@ -102,6 +121,7 @@ export function errorKey(code) {
   if (value === 'schedule_not_found' || value === 'not_found') return 'error.missing'
   if (value === 'schedule_execution_pending' || value === 'pending') return 'error.pending'
   if (value === 'schedule_target_archived' || value === 'schedule/target-archived' || value === 'archived') return 'error.archived'
+  if (value === 'workspace/not-found' || value === 'workspace_not_found') return 'error.workspaceMissing'
   if (value === 'not_future') return 'error.notFuture'
   if (value === 'invalid_time_zone') return 'error.invalidZone'
   if (['invalid_rule', 'invalid_selector', 'frequency_too_high', 'time_out_of_range', 'schedule/input-invalid'].includes(value)) return 'error.invalidRule'

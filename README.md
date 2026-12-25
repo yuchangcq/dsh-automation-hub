@@ -1,5 +1,7 @@
 # DSH Automation Hub · 自动化任务中心
 
+> **1.0.1 兼容性升级**：已将支持基线更新为 DSH `0.4.0-alpha.1`，并按工作区 `workspaceId` 与 `remote:schedule` 接口完成迁移。
+
 [![CI](https://github.com/yuchangcq/dsh-automation-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/yuchangcq/dsh-automation-hub/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/dsh-automation-hub)](https://www.npmjs.com/package/dsh-automation-hub)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -21,26 +23,26 @@ Automation Hub adds a sidebar workspace for native DSH scheduled tasks. It manag
 
 ## 安装
 
-需要 DSH **0.3.0-rc.4** 或同一 `0.3.x` 兼容线。已在 DSH Desktop `0.3.0-rc.4` 中验证加载和启用；其他宿主版本未逐一实测。
+需要 DSH **0.4.0-alpha.1**（`^0.4.0-alpha.1`）。**1.0.1** 按 DSH 0.4.0-alpha.1 的安装包、升级指南和接口源码完成适配，并在 DSH 0.4.0-alpha.1 中验证兼容范围、补丁组合及 Host 入口加载；其他宿主版本未逐一实测。
 
 ### 方式一：npm 安装（推荐）
 
 ```powershell
-dsh plugin --profile web add dsh-automation-hub@1.0.0
+dsh plugin --profile web add dsh-automation-hub@1.0.1
 ```
 
-npm 包：[dsh-automation-hub@1.0.0](https://www.npmjs.com/package/dsh-automation-hub/v/1.0.0)。
+npm 包：[dsh-automation-hub@1.0.1](https://www.npmjs.com/package/dsh-automation-hub/v/1.0.1)。
 
 ### 方式二：GitHub Release 预构建包
 
 ```powershell
-dsh plugin --profile web add https://github.com/yuchangcq/dsh-automation-hub/releases/download/v1.0.0/dsh-automation-hub-1.0.0.tgz
+dsh plugin --profile web add https://github.com/yuchangcq/dsh-automation-hub/releases/download/v1.0.1/dsh-automation-hub-1.0.1.tgz
 ```
 
 ### 方式三：从固定版本源码安装
 
 ```powershell
-dsh plugin --profile web add github:yuchangcq/dsh-automation-hub#v1.0.0
+dsh plugin --profile web add github:yuchangcq/dsh-automation-hub#v1.0.1
 ```
 
 将 `web` 替换为你的 DSH profile 名称（例如本机 Desktop 使用 `desktop`）。安装后按 DSH 提示重新组合或重启，在左侧栏打开「自动化任务中心」。仓库已提交构建后的 `client.js`，安装不需要运行构建脚本，也没有运行时 npm 依赖。
@@ -55,6 +57,7 @@ dsh plugin --profile web add github:yuchangcq/dsh-automation-hub#v1.0.0
 ## 数据与权限
 
 - 插件通过 DSH 的 `schedule` 远程服务读取任务、投递历史并提交用户操作；调度、持久化和重启恢复由 DSH 原生服务负责。
+- 新建任务的工作区通过 DSH 0.4 的 `workspaceId` 指定；工作区被删除时，任务会标为「工作区已删除」。DSH 0.4 启动时会把旧版 `create.cwd` 目标自动迁移为 `workspaceId`（仅当该目录恰好对应一个工作区）；未被自动迁移的旧任务可在 DSH 官方自动化任务入口重新选择工作区。从 0.4 降级前请备份 DSH profile。
 - 分组和标签保存在当前浏览器的 `localStorage` 键 `local.automationHub.labels.v1` 中，不随 DSH 配置同步，也不跨浏览器共享。删除标签不会删除原生任务。
 - 插件代码不发起第三方网络请求，不收集遥测，不包含凭据或安装脚本。
 - 首次使用前建议备份 DSH profile；批量删除不可撤销。
@@ -76,7 +79,7 @@ npm test
 npm run build
 ```
 
-- `npm test`：28 项自动化测试，覆盖日历/时区/夏令时/重复规则、编辑请求、错误映射、目录加载状态、标签、筛选与批量适用性。
+- `npm test`：31 项自动化测试，覆盖日历/时区/夏令时/重复规则、编辑请求、错误映射、目录加载状态、标签、工作区目标与筛选、批量适用性，以及构建产物的注入键、文案与插槽/事件接线。
 - `npm run build`：使用固定版本 esbuild 将 JSX 源码打包为 DSH 客户端模块；开发依赖不随发布包安装。
 - CI 在 Node 22 与 24 上运行测试并检查已提交的 `client.js` 与源码一致。
 

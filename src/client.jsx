@@ -101,6 +101,8 @@ function Row({ row, checked, busy, toggle, onEdit, onRun, onPause, onResume, onD
         {task.executionActive && <span className='ah-chip warn'>{t('running')}</span>}
         <span>{t('nextAt', { time: showTime(next(task), scheduleZone(task)) })}</span>
         {row.workspace && <span>{row.workspace}</span>}
+        {row.workspaceMissing && <span className='ah-chip warn'>{t('workspaceMissing')}</span>}
+        {!row.workspace && !row.workspaceMissing && row.path && <span>{row.path}</span>}
         {row.group && <span>{row.group}</span>}
         {row.tags.map(tag => <span className='ah-chip' key={tag}>#{tag}</span>)}
         <span title={task.prompt}>{task.prompt}</span>
@@ -153,7 +155,8 @@ function Hub({ source, api, sessions, workspaces, t }) {
   }, [modalOpen])
 
   const items = ws.items ?? []
-  const rows = useMemo(() => describeTasks(tasks, labels, items, ss), [tasks, labels, items, ss])
+  const workspaceReady = ws.phase === 'ready'
+  const rows = useMemo(() => describeTasks(tasks, labels, items, ss, workspaceReady), [tasks, labels, items, ss, workspaceReady])
   const visible = useMemo(() => filterRows(rows, filter), [rows, filter])
   useEffect(() => {
     const ids = new Set(visible.map(row => row.task.id))
@@ -172,7 +175,15 @@ function Hub({ source, api, sessions, workspaces, t }) {
   const deletable = chosenTasks.filter(task => eligible(task, 'delete'))
   const groups = uniq(rows.map(row => row.group))
   const tags = uniq(rows.flatMap(row => row.tags))
-  const places = uniq(rows.map(row => row.workspace).filter(Boolean))
+  const places = []
+  if (workspaceReady) {
+    const seenPlaces = new Set()
+    for (const row of rows) {
+      if (!row.workspaceId || seenPlaces.has(row.workspaceId) || (!row.workspace && !row.workspaceMissing)) continue
+      seenPlaces.add(row.workspaceId)
+      places.push({ id: row.workspaceId, label: row.workspace || t('workspaceMissing') })
+    }
+  }
   const stats = {
     all: tasks.length,
     active: tasks.filter(task => task.status === 'active').length,
@@ -315,7 +326,7 @@ function Hub({ source, api, sessions, workspaces, t }) {
                   <option value='all'>{t('all')}</option><option value='active'>{t('active')}</option><option value='paused'>{t('paused')}</option><option value='ended'>{t('ended')}</option>
                 </select></label>
                 <label className='ah-filter'>{t('workspace')}<select className='ah-select' aria-label={t('workspace')} value={filter.workspace} onChange={e => updateFilter({ workspace: e.target.value })}>
-                  <option value=''>{t('all')}</option><option value='-'>{t('ungrouped')}</option>{places.map(x => <option key={x} value={x}>{x}</option>)}
+                  <option value=''>{t('all')}</option><option value='-'>{t('ungrouped')}</option>{places.map(place => <option key={place.id} value={place.id}>{place.label}</option>)}
                 </select></label>
                 <label className='ah-filter'>{t('group')}<select className='ah-select' aria-label={t('group')} value={filter.group} onChange={e => updateFilter({ group: e.target.value })}>
                   <option value=''>{t('all')}</option><option value='-'>{t('ungrouped')}</option>{groups.filter(Boolean).map(x => <option key={x} value={x}>{x}</option>)}
@@ -413,7 +424,7 @@ export const i18n = {
     new: '新建任务', refresh: '刷新', refreshing: '刷新中…', retry: '重试', loading: '正在加载…',
     all: '全部', active: '已开启', paused: '已暂停', ended: '已结束', running: '执行中', state: '状态',
     list: '任务列表', calendar: '月历', history: '投递记录', views: '任务视图',
-    search: '搜索名称、指令或任务 ID', workspace: '工作区', group: '分组', tag: '标签', ungrouped: '未分组',
+    search: '搜索名称、指令或任务 ID', workspace: '工作区', group: '分组', tag: '标签', ungrouped: '未分组', workspaceMissing: '工作区已删除',
     selectVisible: '全选当前结果', clearSelection: '清空选择', selected: '已选 {n} 项', groupName: '分组名称', tags: '标签，用逗号分隔',
     saveLabels: '保存分类', addLabels: '追加标签', labelSaved: '分类已保存',
     edit: '编辑', pause: '暂停', resume: '恢复', delete: '删除', run: '立即执行', open: '打开会话',
@@ -434,6 +445,7 @@ export const i18n = {
     retention: '每条任务保留最近 {records} 条、{days} 天内的投递记录。',
     'error.conflict': '任务已被更新，请刷新后重试。', 'error.missing': '任务已不存在，请刷新列表。',
     'error.pending': '任务正在执行或尚未到下一次可投递时间。', 'error.archived': '关联会话已归档，无法投递或打开。',
+    'error.workspaceMissing': '目标工作区已被删除，无法投递；请为任务重新选择工作区。',
     'error.notFuture': '运行时间必须在未来。', 'error.invalidZone': '时区无效，请填写如 Asia/Shanghai 或 UTC。',
     'error.invalidRule': '定时规则无效或过于频繁，请检查输入。', 'error.invalidPrompt': '任务名称或指令无效。',
     'error.ineligible': '任务正在执行或当前状态不支持此操作。', 'error.unconfirmed': '无法确认操作结果，请刷新后核对。',
@@ -445,7 +457,7 @@ export const i18n = {
     new: 'New task', refresh: 'Refresh', refreshing: 'Refreshing…', retry: 'Retry', loading: 'Loading…',
     all: 'All', active: 'Active', paused: 'Paused', ended: 'Ended', running: 'Running', state: 'State',
     list: 'Tasks', calendar: 'Calendar', history: 'Deliveries', views: 'Task views',
-    search: 'Search title, instruction or task ID', workspace: 'Workspace', group: 'Group', tag: 'Tag', ungrouped: 'Ungrouped',
+    search: 'Search title, instruction or task ID', workspace: 'Workspace', group: 'Group', tag: 'Tag', ungrouped: 'Ungrouped', workspaceMissing: 'Deleted workspace',
     selectVisible: 'Select visible', clearSelection: 'Clear selection', selected: '{n} selected', groupName: 'Group name', tags: 'Tags, comma separated',
     saveLabels: 'Save labels', addLabels: 'Add tags', labelSaved: 'Labels saved',
     edit: 'Edit', pause: 'Pause', resume: 'Resume', delete: 'Delete', run: 'Run now', open: 'Open session',
@@ -466,6 +478,7 @@ export const i18n = {
     retention: 'Each task keeps up to {records} receipts from the last {days} days.',
     'error.conflict': 'The task changed. Refresh and try again.', 'error.missing': 'The task no longer exists. Refresh the list.',
     'error.pending': 'The task is running or not yet eligible for another delivery.', 'error.archived': 'The linked session is archived and cannot receive or open.',
+    'error.workspaceMissing': 'The destination workspace was deleted. Choose another workspace for this task.',
     'error.notFuture': 'The run time must be in the future.', 'error.invalidZone': 'Invalid time zone. Use a name such as Asia/Shanghai or UTC.',
     'error.invalidRule': 'The schedule is invalid or too frequent. Check the fields.', 'error.invalidPrompt': 'The task name or instructions are invalid.',
     'error.ineligible': 'The task is running or its state does not allow this action.', 'error.unconfirmed': 'The outcome could not be confirmed. Refresh and check before retrying.',
@@ -473,7 +486,7 @@ export const i18n = {
   },
 }
 
-export const inject = ['slots', 'locale', 'remote', 'remote.schedule', 'sessions', 'workspaces', 'uiWorkspace']
+export const inject = ['slots', 'locale', 'remote', 'remote:schedule', 'sessions', 'workspaces', 'uiWorkspace']
 export function apply(ctx) {
   ctx.effect(() => ctx.locale.register('automation.hub', i18n), 'automation-hub dictionaries')
   const t = ctx.locale.bind('automation.hub')

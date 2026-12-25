@@ -59,6 +59,7 @@ function createDraft(task, now = Date.now()) {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   const start = localDateTime(nextHour).slice(0, 10).replaceAll("-", "") + "T090000";
   const dtstart = zone === "UTC" ? `DTSTART:${start}Z` : `DTSTART;TZID=${zone}:${start}`;
+  const create = task?.target.kind === "session" ? void 0 : task?.target.create;
   return {
     title: task?.title ?? "",
     prompt: task?.prompt ?? "",
@@ -73,8 +74,11 @@ function createDraft(task, now = Date.now()) {
     expression: task?.expression ?? "0 9 * * 1-5",
     rrule: task?.rrule ?? `${dtstart}
 RRULE:FREQ=WEEKLY;BYDAY=MO`,
+    // workspaceId identifies a Workspace for a new destination. cwd is only the
+    // directory of an ungrouped destination (or a pre-v3 stored target kept for display).
     target: task?.target.kind ?? "new_once",
-    cwd: task?.target.create?.cwd ?? ""
+    workspaceId: create?.workspaceId ?? "",
+    cwd: create?.cwd ?? ""
   };
 }
 function timingOf(draft) {
@@ -181,7 +185,8 @@ function buildRequest(draft, task, now = Date.now()) {
   }
   if (!["new", "new_once"].includes(draft.target)) return issue("target", "invalidTarget");
   const target = { kind: draft.target };
-  if (draft.cwd) target.create = { cwd: draft.cwd };
+  if (draft.workspaceId) target.create = { workspaceId: draft.workspaceId };
+  else if (draft.cwd) target.create = { cwd: draft.cwd };
   return { request: { ...patch, target } };
 }
 
@@ -222,6 +227,7 @@ var editorI18n = {
     "edit.rule": "RRULE \u89C4\u5219",
     "edit.ruleHint": "\u7B2C\u4E00\u884C DTSTART \u6307\u5B9A\u65F6\u533A\u548C\u5F00\u59CB\u65F6\u95F4\uFF0C\u7B2C\u4E8C\u884C RRULE \u6307\u5B9A\u91CD\u590D\u65B9\u5F0F\u3002",
     "edit.workspace": "\u5DE5\u4F5C\u533A",
+    "edit.workspaceMissing": "\u5DE5\u4F5C\u533A\u5DF2\u5220\u9664",
     "edit.default": "\u4F7F\u7528 DSH \u9ED8\u8BA4\u76EE\u5F55",
     "edit.target": "\u6295\u9012\u65B9\u5F0F",
     "edit.new_once": "\u9996\u6B21\u65B0\u5EFA\uFF0C\u4E4B\u540E\u590D\u7528\u4F1A\u8BDD",
@@ -280,6 +286,7 @@ var editorI18n = {
     "edit.rule": "RRULE definition",
     "edit.ruleHint": "Use DTSTART for the time and zone, then RRULE for the recurrence on the next line.",
     "edit.workspace": "Workspace",
+    "edit.workspaceMissing": "Deleted workspace",
     "edit.default": "DSH default directory",
     "edit.target": "Destination",
     "edit.new_once": "Create once and reuse",
@@ -338,6 +345,8 @@ function Editor({ task, workspaces, onSave, onCancel, busy, t }) {
     onSave(result.request);
   }
   const { kind } = draft;
+  const selectedWorkspace = draft.workspaceId ? workspaces.find((w) => w.workspaceId === draft.workspaceId) : void 0;
+  const workspaceLabel = (w) => w.title && w.title !== w.path ? `${w.title} \xB7 ${w.path}` : w.title || w.path || w.workspaceId;
   const zone = /* @__PURE__ */ import_react.default.createElement("label", { className: "ah-field" }, t("edit.zone"), /* @__PURE__ */ import_react.default.createElement("input", { ...bind("timeZone"), placeholder: t("edit.zoneHint"), list: zoneList, spellCheck: false }), /* @__PURE__ */ import_react.default.createElement("datalist", { id: zoneList }, zoneOptions));
   return /* @__PURE__ */ import_react.default.createElement("form", { className: "ah-editor", onSubmit: submit, noValidate: true, "aria-busy": busy }, /* @__PURE__ */ import_react.default.createElement("label", { className: "ah-field" }, t("edit.title"), /* @__PURE__ */ import_react.default.createElement("input", { ...bind("title"), required: true, placeholder: t("edit.titleHint"), autoFocus: true })), /* @__PURE__ */ import_react.default.createElement("label", { className: "ah-field" }, t("edit.prompt"), /* @__PURE__ */ import_react.default.createElement("textarea", { ...bind("prompt"), rows: 5, required: true, placeholder: t("edit.promptHint") })), /* @__PURE__ */ import_react.default.createElement("div", { className: "ah-pair" }, /* @__PURE__ */ import_react.default.createElement("label", { className: "ah-field" }, t("edit.kind"), /* @__PURE__ */ import_react.default.createElement("select", { ...bind("kind") }, frequencies.map((key) => /* @__PURE__ */ import_react.default.createElement("option", { key, value: key }, t(`edit.${key}`))))), kind === "at" && /* @__PURE__ */ import_react.default.createElement("label", { className: "ah-field" }, t("edit.when"), " (", draft.localZone, ")", /* @__PURE__ */ import_react.default.createElement("input", { ...bind("at"), type: "datetime-local", step: draft.at.includes(".") ? 1e-3 : 1 })), ["daily", "weekly", "cron"].includes(kind) && zone), (kind === "daily" || kind === "weekly") && /* @__PURE__ */ import_react.default.createElement("div", { className: "ah-pair" }, /* @__PURE__ */ import_react.default.createElement("label", { className: "ah-field" }, t("edit.when"), /* @__PURE__ */ import_react.default.createElement("input", { ...bind("time"), type: "time", step: draft.time.includes(".") ? 1e-3 : 1 })), kind === "weekly" && /* @__PURE__ */ import_react.default.createElement("div", { className: "ah-field", role: "group", "aria-label": t("edit.weekdays") }, /* @__PURE__ */ import_react.default.createElement("span", null, t("edit.weekdays")), /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: 4 } }, [1, 2, 3, 4, 5, 6, 7].map((day) => {
     const selected = draft.weekdays.includes(day);
@@ -355,7 +364,7 @@ function Editor({ task, workspaces, onSave, onCancel, busy, t }) {
       },
       t(`edit.day${day}`)
     );
-  })))), kind === "every" && /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "ah-pair" }, /* @__PURE__ */ import_react.default.createElement("label", { className: "ah-field" }, t("edit.interval"), /* @__PURE__ */ import_react.default.createElement("input", { ...bind("interval"), type: "number", min: "1", step: "1" })), /* @__PURE__ */ import_react.default.createElement("label", { className: "ah-field" }, t("edit.unit"), /* @__PURE__ */ import_react.default.createElement("select", { ...bind("unit") }, Object.keys(units).map((key) => /* @__PURE__ */ import_react.default.createElement("option", { key, value: key }, t(`edit.${key}`)))))), /* @__PURE__ */ import_react.default.createElement("div", { className: "ah-note" }, t("edit.intervalHint"))), kind === "cron" && /* @__PURE__ */ import_react.default.createElement("label", { className: "ah-field" }, t("edit.expression"), /* @__PURE__ */ import_react.default.createElement("input", { ...bind("expression"), spellCheck: false }), /* @__PURE__ */ import_react.default.createElement("span", { className: "ah-note" }, t("edit.cronHint"))), kind === "rrule" && /* @__PURE__ */ import_react.default.createElement("label", { className: "ah-field" }, t("edit.rule"), /* @__PURE__ */ import_react.default.createElement("textarea", { ...bind("rrule"), rows: 3, spellCheck: false }), /* @__PURE__ */ import_react.default.createElement("span", { className: "ah-note" }, t("edit.ruleHint"))), original ? /* @__PURE__ */ import_react.default.createElement("div", { className: "ah-note", style: { overflowWrap: "anywhere" } }, t("edit.keep"), " \xB7 ", t(`edit.${draft.target}`), draft.cwd && ` \xB7 ${draft.cwd}`) : /* @__PURE__ */ import_react.default.createElement("div", { className: "ah-pair" }, /* @__PURE__ */ import_react.default.createElement("label", { className: "ah-field" }, t("edit.workspace"), /* @__PURE__ */ import_react.default.createElement("select", { ...bind("cwd"), title: draft.cwd || t("edit.default") }, /* @__PURE__ */ import_react.default.createElement("option", { value: "" }, t("edit.default")), workspaces.map(({ title, path }) => /* @__PURE__ */ import_react.default.createElement("option", { key: path, value: path }, title && title !== path ? `${title} \xB7 ${path}` : path)), draft.cwd && !workspaces.some((w) => w.path === draft.cwd) && /* @__PURE__ */ import_react.default.createElement("option", { value: draft.cwd }, draft.cwd))), /* @__PURE__ */ import_react.default.createElement("label", { className: "ah-field" }, t("edit.target"), /* @__PURE__ */ import_react.default.createElement("select", { ...bind("target") }, /* @__PURE__ */ import_react.default.createElement("option", { value: "new_once" }, t("edit.new_once")), /* @__PURE__ */ import_react.default.createElement("option", { value: "new" }, t("edit.new"))))), issue2 && /* @__PURE__ */ import_react.default.createElement("div", { role: "alert", className: "ah-error", id: errorId }, t(issue2.error)), /* @__PURE__ */ import_react.default.createElement("div", { className: "ah-actions" }, /* @__PURE__ */ import_react.default.createElement("button", { type: "button", disabled: busy, onClick: () => onCancel() }, t("edit.cancel")), /* @__PURE__ */ import_react.default.createElement("button", { type: "submit", disabled: busy, className: "ah-primary" }, busy ? t("edit.saving") : original ? t("edit.save") : t("edit.create"))));
+  })))), kind === "every" && /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "ah-pair" }, /* @__PURE__ */ import_react.default.createElement("label", { className: "ah-field" }, t("edit.interval"), /* @__PURE__ */ import_react.default.createElement("input", { ...bind("interval"), type: "number", min: "1", step: "1" })), /* @__PURE__ */ import_react.default.createElement("label", { className: "ah-field" }, t("edit.unit"), /* @__PURE__ */ import_react.default.createElement("select", { ...bind("unit") }, Object.keys(units).map((key) => /* @__PURE__ */ import_react.default.createElement("option", { key, value: key }, t(`edit.${key}`)))))), /* @__PURE__ */ import_react.default.createElement("div", { className: "ah-note" }, t("edit.intervalHint"))), kind === "cron" && /* @__PURE__ */ import_react.default.createElement("label", { className: "ah-field" }, t("edit.expression"), /* @__PURE__ */ import_react.default.createElement("input", { ...bind("expression"), spellCheck: false }), /* @__PURE__ */ import_react.default.createElement("span", { className: "ah-note" }, t("edit.cronHint"))), kind === "rrule" && /* @__PURE__ */ import_react.default.createElement("label", { className: "ah-field" }, t("edit.rule"), /* @__PURE__ */ import_react.default.createElement("textarea", { ...bind("rrule"), rows: 3, spellCheck: false }), /* @__PURE__ */ import_react.default.createElement("span", { className: "ah-note" }, t("edit.ruleHint"))), original ? /* @__PURE__ */ import_react.default.createElement("div", { className: "ah-note", style: { overflowWrap: "anywhere" } }, t("edit.keep"), " \xB7 ", t(`edit.${draft.target}`), selectedWorkspace ? ` \xB7 ${workspaceLabel(selectedWorkspace)}` : draft.workspaceId ? ` \xB7 ${t("edit.workspaceMissing")}` : draft.cwd ? ` \xB7 ${draft.cwd}` : "") : /* @__PURE__ */ import_react.default.createElement("div", { className: "ah-pair" }, /* @__PURE__ */ import_react.default.createElement("label", { className: "ah-field" }, t("edit.workspace"), /* @__PURE__ */ import_react.default.createElement("select", { ...bind("workspaceId"), title: selectedWorkspace ? workspaceLabel(selectedWorkspace) : draft.workspaceId ? t("edit.workspaceMissing") : t("edit.default") }, /* @__PURE__ */ import_react.default.createElement("option", { value: "" }, t("edit.default")), workspaces.map((w) => /* @__PURE__ */ import_react.default.createElement("option", { key: w.workspaceId, value: w.workspaceId }, workspaceLabel(w))), draft.workspaceId && !selectedWorkspace && /* @__PURE__ */ import_react.default.createElement("option", { value: draft.workspaceId }, t("edit.workspaceMissing")))), /* @__PURE__ */ import_react.default.createElement("label", { className: "ah-field" }, t("edit.target"), /* @__PURE__ */ import_react.default.createElement("select", { ...bind("target") }, /* @__PURE__ */ import_react.default.createElement("option", { value: "new_once" }, t("edit.new_once")), /* @__PURE__ */ import_react.default.createElement("option", { value: "new" }, t("edit.new"))))), issue2 && /* @__PURE__ */ import_react.default.createElement("div", { role: "alert", className: "ah-error", id: errorId }, t(issue2.error)), /* @__PURE__ */ import_react.default.createElement("div", { className: "ah-actions" }, /* @__PURE__ */ import_react.default.createElement("button", { type: "button", disabled: busy, onClick: () => onCancel() }, t("edit.cancel")), /* @__PURE__ */ import_react.default.createElement("button", { type: "submit", disabled: busy, className: "ah-primary" }, busy ? t("edit.saving") : original ? t("edit.save") : t("edit.create"))));
 }
 
 // src/calendar.js
@@ -612,20 +621,42 @@ function writeLabels(store, ids, { group, tags, add = false }) {
   store.setItem(storageKey, JSON.stringify([...data]));
   return data;
 }
-function describeTasks(tasks, labels, workspaces, sessions) {
-  const byPath = new Map(workspaces.map((w) => [w.path, w.title]));
-  const bySession = new Map(workspaces.flatMap((w) => (w.sessionIds ?? []).map((id) => [id, w.path])));
+function describeTasks(tasks, labels, workspaces, sessions, workspaceReady = true) {
+  const byId = new Map(workspaces.map((w) => [w.workspaceId, w]));
+  const bySession = new Map(workspaces.flatMap((w) => (w.sessionIds ?? []).map((id) => [id, w.workspaceId])));
   const order = { active: 0, paused: 1, ended: 2 };
   return tasks.map((task) => {
     const sid = targetId(task);
-    const path = task.target.kind === "session" ? bySession.get(sid) || sessions?.byId?.[sid]?.cwd : task.target.create?.cwd;
+    let workspaceId = "";
+    let path = "";
+    if (task.target.kind === "session") {
+      workspaceId = bySession.get(sid) || "";
+      path = byId.get(workspaceId)?.path || sessions?.byId?.[sid]?.cwd || "";
+    } else {
+      const create = task.target.create ?? {};
+      if (create.workspaceId) {
+        workspaceId = create.workspaceId;
+        path = byId.get(workspaceId)?.path || "";
+      } else if (create.cwd) {
+        path = create.cwd;
+      }
+    }
+    const workspace = byId.get(workspaceId);
     const { group, tags } = labels.get(task.id) ?? { group: "", tags: [] };
-    return { task, group, tags, path: path || "", workspace: byPath.get(path) || path || "" };
+    return {
+      task,
+      group,
+      tags,
+      workspaceId,
+      path: path || "",
+      workspace: workspace ? workspace.title || workspace.path || workspaceId : "",
+      workspaceMissing: Boolean(workspaceReady && workspaceId && !workspace)
+    };
   }).sort((a, b) => order[a.task.status] - order[b.task.status] || next(a.task) - next(b.task));
 }
 function filterRows(rows, { search, state, group, tag, workspace }) {
   const q = search.trim().toLocaleLowerCase();
-  return rows.filter((row) => (state === "all" || state === row.task.status) && (!group || (group === "-" ? !row.group : row.group === group)) && (!tag || row.tags.includes(tag)) && (!workspace || (workspace === "-" ? !row.path : row.path === workspace)) && (!q || [row.task.title, row.task.prompt, row.task.id, targetId(row.task), row.group, ...row.tags, row.workspace, row.path].some((value) => String(value ?? "").toLocaleLowerCase().includes(q))));
+  return rows.filter((row) => (state === "all" || state === row.task.status) && (!group || (group === "-" ? !row.group : row.group === group)) && (!tag || row.tags.includes(tag)) && (!workspace || (workspace === "-" ? !row.workspaceId : row.workspaceId === workspace)) && (!q || [row.task.title, row.task.prompt, row.task.id, targetId(row.task), row.group, ...row.tags, row.workspace, row.path].some((value) => String(value ?? "").toLocaleLowerCase().includes(q))));
 }
 function eligible(task, action) {
   if (task.executionActive) return false;
@@ -703,6 +734,7 @@ function errorKey(code) {
   if (value === "schedule_not_found" || value === "not_found") return "error.missing";
   if (value === "schedule_execution_pending" || value === "pending") return "error.pending";
   if (value === "schedule_target_archived" || value === "schedule/target-archived" || value === "archived") return "error.archived";
+  if (value === "workspace/not-found" || value === "workspace_not_found") return "error.workspaceMissing";
   if (value === "not_future") return "error.notFuture";
   if (value === "invalid_time_zone") return "error.invalidZone";
   if (["invalid_rule", "invalid_selector", "frequency_too_high", "time_out_of_range", "schedule/input-invalid"].includes(value)) return "error.invalidRule";
@@ -852,7 +884,7 @@ function Row({ row, checked, busy, toggle, onEdit, onRun, onPause, onResume, onD
   const task = row.task;
   const sid = targetId(task);
   const locked = busy || task.executionActive;
-  return /* @__PURE__ */ import_react2.default.createElement("li", { className: "ah-row" }, /* @__PURE__ */ import_react2.default.createElement("input", { type: "checkbox", checked, disabled: busy, onChange: () => toggle(task.id), "aria-label": task.title }), /* @__PURE__ */ import_react2.default.createElement("div", null, /* @__PURE__ */ import_react2.default.createElement("div", { className: "ah-name" }, task.title), /* @__PURE__ */ import_react2.default.createElement("div", { className: "ah-meta" }, /* @__PURE__ */ import_react2.default.createElement("span", { className: "ah-chip " + (task.status === "active" ? "ok" : "warn") }, t(task.status)), task.executionActive && /* @__PURE__ */ import_react2.default.createElement("span", { className: "ah-chip warn" }, t("running")), /* @__PURE__ */ import_react2.default.createElement("span", null, t("nextAt", { time: showTime(next(task), scheduleZone(task)) })), row.workspace && /* @__PURE__ */ import_react2.default.createElement("span", null, row.workspace), row.group && /* @__PURE__ */ import_react2.default.createElement("span", null, row.group), row.tags.map((tag) => /* @__PURE__ */ import_react2.default.createElement("span", { className: "ah-chip", key: tag }, "#", tag)), /* @__PURE__ */ import_react2.default.createElement("span", { title: task.prompt }, task.prompt))), /* @__PURE__ */ import_react2.default.createElement("div", { className: "ah-row-actions" }, /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ah-button", disabled: busy, onClick: onEdit }, t("edit")), task.status === "active" && /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ah-button", disabled: locked, onClick: onPause }, t("pause")), task.status === "paused" && /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ah-button", disabled: locked, onClick: onResume }, t("resume")), /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ah-button", disabled: locked, onClick: onRun }, t("run")), /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ah-button", disabled: busy, onClick: onHistory }, t("history")), sid && /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ah-button", disabled: busy, onClick: onOpen }, t("open")), /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ah-button ah-danger", disabled: locked, onClick: onDelete }, t("delete"))));
+  return /* @__PURE__ */ import_react2.default.createElement("li", { className: "ah-row" }, /* @__PURE__ */ import_react2.default.createElement("input", { type: "checkbox", checked, disabled: busy, onChange: () => toggle(task.id), "aria-label": task.title }), /* @__PURE__ */ import_react2.default.createElement("div", null, /* @__PURE__ */ import_react2.default.createElement("div", { className: "ah-name" }, task.title), /* @__PURE__ */ import_react2.default.createElement("div", { className: "ah-meta" }, /* @__PURE__ */ import_react2.default.createElement("span", { className: "ah-chip " + (task.status === "active" ? "ok" : "warn") }, t(task.status)), task.executionActive && /* @__PURE__ */ import_react2.default.createElement("span", { className: "ah-chip warn" }, t("running")), /* @__PURE__ */ import_react2.default.createElement("span", null, t("nextAt", { time: showTime(next(task), scheduleZone(task)) })), row.workspace && /* @__PURE__ */ import_react2.default.createElement("span", null, row.workspace), row.workspaceMissing && /* @__PURE__ */ import_react2.default.createElement("span", { className: "ah-chip warn" }, t("workspaceMissing")), !row.workspace && !row.workspaceMissing && row.path && /* @__PURE__ */ import_react2.default.createElement("span", null, row.path), row.group && /* @__PURE__ */ import_react2.default.createElement("span", null, row.group), row.tags.map((tag) => /* @__PURE__ */ import_react2.default.createElement("span", { className: "ah-chip", key: tag }, "#", tag)), /* @__PURE__ */ import_react2.default.createElement("span", { title: task.prompt }, task.prompt))), /* @__PURE__ */ import_react2.default.createElement("div", { className: "ah-row-actions" }, /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ah-button", disabled: busy, onClick: onEdit }, t("edit")), task.status === "active" && /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ah-button", disabled: locked, onClick: onPause }, t("pause")), task.status === "paused" && /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ah-button", disabled: locked, onClick: onResume }, t("resume")), /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ah-button", disabled: locked, onClick: onRun }, t("run")), /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ah-button", disabled: busy, onClick: onHistory }, t("history")), sid && /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ah-button", disabled: busy, onClick: onOpen }, t("open")), /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ah-button ah-danger", disabled: locked, onClick: onDelete }, t("delete"))));
 }
 function Hub({ source, api, sessions, workspaces, t }) {
   const catalog = (0, import_react2.useSyncExternalStore)(source.subscribe, source.getSnapshot, source.getSnapshot);
@@ -889,7 +921,8 @@ function Hub({ source, api, sessions, workspaces, t }) {
     else el.removeAttribute("inert");
   }, [modalOpen]);
   const items = ws.items ?? [];
-  const rows = (0, import_react2.useMemo)(() => describeTasks(tasks, labels, items, ss), [tasks, labels, items, ss]);
+  const workspaceReady = ws.phase === "ready";
+  const rows = (0, import_react2.useMemo)(() => describeTasks(tasks, labels, items, ss, workspaceReady), [tasks, labels, items, ss, workspaceReady]);
   const visible = (0, import_react2.useMemo)(() => filterRows(rows, filter), [rows, filter]);
   (0, import_react2.useEffect)(() => {
     const ids = new Set(visible.map((row) => row.task.id));
@@ -911,7 +944,15 @@ function Hub({ source, api, sessions, workspaces, t }) {
   const deletable = chosenTasks.filter((task) => eligible(task, "delete"));
   const groups = uniq(rows.map((row) => row.group));
   const tags = uniq(rows.flatMap((row) => row.tags));
-  const places = uniq(rows.map((row) => row.workspace).filter(Boolean));
+  const places = [];
+  if (workspaceReady) {
+    const seenPlaces = /* @__PURE__ */ new Set();
+    for (const row of rows) {
+      if (!row.workspaceId || seenPlaces.has(row.workspaceId) || !row.workspace && !row.workspaceMissing) continue;
+      seenPlaces.add(row.workspaceId);
+      places.push({ id: row.workspaceId, label: row.workspace || t("workspaceMissing") });
+    }
+  }
   const stats = {
     all: tasks.length,
     active: tasks.filter((task) => task.status === "active").length,
@@ -1081,7 +1122,7 @@ function Hub({ source, api, sessions, workspaces, t }) {
       onKeyDown: (event) => onTabKey(event, index)
     },
     t(label)
-  ))), tab === "list" && /* @__PURE__ */ import_react2.default.createElement("div", { role: "tabpanel", id: "ah-panel-list", "aria-labelledby": "ah-tab-list" }, /* @__PURE__ */ import_react2.default.createElement("div", { className: "ah-filters" }, /* @__PURE__ */ import_react2.default.createElement("input", { className: "ah-input ah-search", "aria-label": t("search"), value: filter.search, placeholder: t("search"), onChange: (e) => updateFilter({ search: e.target.value }) }), /* @__PURE__ */ import_react2.default.createElement("label", { className: "ah-filter" }, t("state"), /* @__PURE__ */ import_react2.default.createElement("select", { className: "ah-select", "aria-label": t("state"), value: filter.state, onChange: (e) => updateFilter({ state: e.target.value }) }, /* @__PURE__ */ import_react2.default.createElement("option", { value: "all" }, t("all")), /* @__PURE__ */ import_react2.default.createElement("option", { value: "active" }, t("active")), /* @__PURE__ */ import_react2.default.createElement("option", { value: "paused" }, t("paused")), /* @__PURE__ */ import_react2.default.createElement("option", { value: "ended" }, t("ended")))), /* @__PURE__ */ import_react2.default.createElement("label", { className: "ah-filter" }, t("workspace"), /* @__PURE__ */ import_react2.default.createElement("select", { className: "ah-select", "aria-label": t("workspace"), value: filter.workspace, onChange: (e) => updateFilter({ workspace: e.target.value }) }, /* @__PURE__ */ import_react2.default.createElement("option", { value: "" }, t("all")), /* @__PURE__ */ import_react2.default.createElement("option", { value: "-" }, t("ungrouped")), places.map((x) => /* @__PURE__ */ import_react2.default.createElement("option", { key: x, value: x }, x)))), /* @__PURE__ */ import_react2.default.createElement("label", { className: "ah-filter" }, t("group"), /* @__PURE__ */ import_react2.default.createElement("select", { className: "ah-select", "aria-label": t("group"), value: filter.group, onChange: (e) => updateFilter({ group: e.target.value }) }, /* @__PURE__ */ import_react2.default.createElement("option", { value: "" }, t("all")), /* @__PURE__ */ import_react2.default.createElement("option", { value: "-" }, t("ungrouped")), groups.filter(Boolean).map((x) => /* @__PURE__ */ import_react2.default.createElement("option", { key: x, value: x }, x)))), /* @__PURE__ */ import_react2.default.createElement("label", { className: "ah-filter" }, t("tag"), /* @__PURE__ */ import_react2.default.createElement("select", { className: "ah-select", "aria-label": t("tag"), value: filter.tag, onChange: (e) => updateFilter({ tag: e.target.value }) }, /* @__PURE__ */ import_react2.default.createElement("option", { value: "" }, t("all")), tags.map((x) => /* @__PURE__ */ import_react2.default.createElement("option", { key: x, value: x }, x))))), /* @__PURE__ */ import_react2.default.createElement("div", { className: "ah-batch" }, /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ah-button", disabled: busy || visible.length === 0, onClick: () => setSelected(new Set(visible.map((row) => row.task.id))) }, t("selectVisible")), chosenCount > 0 && /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ah-button", disabled: busy, onClick: () => setSelected(/* @__PURE__ */ new Set()) }, t("clearSelection")), /* @__PURE__ */ import_react2.default.createElement("span", { className: "ah-note" }, t("selected", { n: chosenCount })), chosenCount > 0 && /* @__PURE__ */ import_react2.default.createElement(import_react2.default.Fragment, null, /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ah-button", disabled: busy || pausable.length === 0, onClick: () => executeBatch("pause", pausable) }, t("pauseCount", { n: pausable.length })), /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ah-button", disabled: busy || resumable.length === 0, onClick: () => executeBatch("resume", resumable) }, t("resumeCount", { n: resumable.length })), /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ah-button ah-danger", disabled: busy || deletable.length === 0, onClick: () => requestDelete(deletable) }, t("deleteCount", { n: deletable.length })), /* @__PURE__ */ import_react2.default.createElement("input", { className: "ah-input", "aria-label": t("groupName"), value: group, placeholder: t("groupName"), disabled: busy, onChange: (e) => setGroup(e.target.value) }), /* @__PURE__ */ import_react2.default.createElement("input", { className: "ah-input", "aria-label": t("tags"), value: tagText, placeholder: t("tags"), disabled: busy, onChange: (e) => setTagText(e.target.value) }), /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ah-button", disabled: busy, onClick: () => saveLabels(false) }, t("saveLabels")), /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ah-button", disabled: busy, onClick: () => saveLabels(true) }, t("addLabels")))), /* @__PURE__ */ import_react2.default.createElement("ul", { className: "ah-list" }, visible.length === 0 ? /* @__PURE__ */ import_react2.default.createElement("li", { className: "ah-empty" }, tasks.length === 0 ? t("noTasks") : t("empty")) : visible.map((row) => /* @__PURE__ */ import_react2.default.createElement(
+  ))), tab === "list" && /* @__PURE__ */ import_react2.default.createElement("div", { role: "tabpanel", id: "ah-panel-list", "aria-labelledby": "ah-tab-list" }, /* @__PURE__ */ import_react2.default.createElement("div", { className: "ah-filters" }, /* @__PURE__ */ import_react2.default.createElement("input", { className: "ah-input ah-search", "aria-label": t("search"), value: filter.search, placeholder: t("search"), onChange: (e) => updateFilter({ search: e.target.value }) }), /* @__PURE__ */ import_react2.default.createElement("label", { className: "ah-filter" }, t("state"), /* @__PURE__ */ import_react2.default.createElement("select", { className: "ah-select", "aria-label": t("state"), value: filter.state, onChange: (e) => updateFilter({ state: e.target.value }) }, /* @__PURE__ */ import_react2.default.createElement("option", { value: "all" }, t("all")), /* @__PURE__ */ import_react2.default.createElement("option", { value: "active" }, t("active")), /* @__PURE__ */ import_react2.default.createElement("option", { value: "paused" }, t("paused")), /* @__PURE__ */ import_react2.default.createElement("option", { value: "ended" }, t("ended")))), /* @__PURE__ */ import_react2.default.createElement("label", { className: "ah-filter" }, t("workspace"), /* @__PURE__ */ import_react2.default.createElement("select", { className: "ah-select", "aria-label": t("workspace"), value: filter.workspace, onChange: (e) => updateFilter({ workspace: e.target.value }) }, /* @__PURE__ */ import_react2.default.createElement("option", { value: "" }, t("all")), /* @__PURE__ */ import_react2.default.createElement("option", { value: "-" }, t("ungrouped")), places.map((place) => /* @__PURE__ */ import_react2.default.createElement("option", { key: place.id, value: place.id }, place.label)))), /* @__PURE__ */ import_react2.default.createElement("label", { className: "ah-filter" }, t("group"), /* @__PURE__ */ import_react2.default.createElement("select", { className: "ah-select", "aria-label": t("group"), value: filter.group, onChange: (e) => updateFilter({ group: e.target.value }) }, /* @__PURE__ */ import_react2.default.createElement("option", { value: "" }, t("all")), /* @__PURE__ */ import_react2.default.createElement("option", { value: "-" }, t("ungrouped")), groups.filter(Boolean).map((x) => /* @__PURE__ */ import_react2.default.createElement("option", { key: x, value: x }, x)))), /* @__PURE__ */ import_react2.default.createElement("label", { className: "ah-filter" }, t("tag"), /* @__PURE__ */ import_react2.default.createElement("select", { className: "ah-select", "aria-label": t("tag"), value: filter.tag, onChange: (e) => updateFilter({ tag: e.target.value }) }, /* @__PURE__ */ import_react2.default.createElement("option", { value: "" }, t("all")), tags.map((x) => /* @__PURE__ */ import_react2.default.createElement("option", { key: x, value: x }, x))))), /* @__PURE__ */ import_react2.default.createElement("div", { className: "ah-batch" }, /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ah-button", disabled: busy || visible.length === 0, onClick: () => setSelected(new Set(visible.map((row) => row.task.id))) }, t("selectVisible")), chosenCount > 0 && /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ah-button", disabled: busy, onClick: () => setSelected(/* @__PURE__ */ new Set()) }, t("clearSelection")), /* @__PURE__ */ import_react2.default.createElement("span", { className: "ah-note" }, t("selected", { n: chosenCount })), chosenCount > 0 && /* @__PURE__ */ import_react2.default.createElement(import_react2.default.Fragment, null, /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ah-button", disabled: busy || pausable.length === 0, onClick: () => executeBatch("pause", pausable) }, t("pauseCount", { n: pausable.length })), /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ah-button", disabled: busy || resumable.length === 0, onClick: () => executeBatch("resume", resumable) }, t("resumeCount", { n: resumable.length })), /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ah-button ah-danger", disabled: busy || deletable.length === 0, onClick: () => requestDelete(deletable) }, t("deleteCount", { n: deletable.length })), /* @__PURE__ */ import_react2.default.createElement("input", { className: "ah-input", "aria-label": t("groupName"), value: group, placeholder: t("groupName"), disabled: busy, onChange: (e) => setGroup(e.target.value) }), /* @__PURE__ */ import_react2.default.createElement("input", { className: "ah-input", "aria-label": t("tags"), value: tagText, placeholder: t("tags"), disabled: busy, onChange: (e) => setTagText(e.target.value) }), /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ah-button", disabled: busy, onClick: () => saveLabels(false) }, t("saveLabels")), /* @__PURE__ */ import_react2.default.createElement("button", { type: "button", className: "ah-button", disabled: busy, onClick: () => saveLabels(true) }, t("addLabels")))), /* @__PURE__ */ import_react2.default.createElement("ul", { className: "ah-list" }, visible.length === 0 ? /* @__PURE__ */ import_react2.default.createElement("li", { className: "ah-empty" }, tasks.length === 0 ? t("noTasks") : t("empty")) : visible.map((row) => /* @__PURE__ */ import_react2.default.createElement(
     Row,
     {
       key: row.task.id,
@@ -1136,6 +1177,7 @@ var i18n = {
     group: "\u5206\u7EC4",
     tag: "\u6807\u7B7E",
     ungrouped: "\u672A\u5206\u7EC4",
+    workspaceMissing: "\u5DE5\u4F5C\u533A\u5DF2\u5220\u9664",
     selectVisible: "\u5168\u9009\u5F53\u524D\u7ED3\u679C",
     clearSelection: "\u6E05\u7A7A\u9009\u62E9",
     selected: "\u5DF2\u9009 {n} \u9879",
@@ -1189,6 +1231,7 @@ var i18n = {
     "error.missing": "\u4EFB\u52A1\u5DF2\u4E0D\u5B58\u5728\uFF0C\u8BF7\u5237\u65B0\u5217\u8868\u3002",
     "error.pending": "\u4EFB\u52A1\u6B63\u5728\u6267\u884C\u6216\u5C1A\u672A\u5230\u4E0B\u4E00\u6B21\u53EF\u6295\u9012\u65F6\u95F4\u3002",
     "error.archived": "\u5173\u8054\u4F1A\u8BDD\u5DF2\u5F52\u6863\uFF0C\u65E0\u6CD5\u6295\u9012\u6216\u6253\u5F00\u3002",
+    "error.workspaceMissing": "\u76EE\u6807\u5DE5\u4F5C\u533A\u5DF2\u88AB\u5220\u9664\uFF0C\u65E0\u6CD5\u6295\u9012\uFF1B\u8BF7\u4E3A\u4EFB\u52A1\u91CD\u65B0\u9009\u62E9\u5DE5\u4F5C\u533A\u3002",
     "error.notFuture": "\u8FD0\u884C\u65F6\u95F4\u5FC5\u987B\u5728\u672A\u6765\u3002",
     "error.invalidZone": "\u65F6\u533A\u65E0\u6548\uFF0C\u8BF7\u586B\u5199\u5982 Asia/Shanghai \u6216 UTC\u3002",
     "error.invalidRule": "\u5B9A\u65F6\u89C4\u5219\u65E0\u6548\u6216\u8FC7\u4E8E\u9891\u7E41\uFF0C\u8BF7\u68C0\u67E5\u8F93\u5165\u3002",
@@ -1221,6 +1264,7 @@ var i18n = {
     group: "Group",
     tag: "Tag",
     ungrouped: "Ungrouped",
+    workspaceMissing: "Deleted workspace",
     selectVisible: "Select visible",
     clearSelection: "Clear selection",
     selected: "{n} selected",
@@ -1274,6 +1318,7 @@ var i18n = {
     "error.missing": "The task no longer exists. Refresh the list.",
     "error.pending": "The task is running or not yet eligible for another delivery.",
     "error.archived": "The linked session is archived and cannot receive or open.",
+    "error.workspaceMissing": "The destination workspace was deleted. Choose another workspace for this task.",
     "error.notFuture": "The run time must be in the future.",
     "error.invalidZone": "Invalid time zone. Use a name such as Asia/Shanghai or UTC.",
     "error.invalidRule": "The schedule is invalid or too frequent. Check the fields.",
@@ -1283,7 +1328,7 @@ var i18n = {
     "error.unknown": "The action failed. Try again later."
   }
 };
-var inject = ["slots", "locale", "remote", "remote.schedule", "sessions", "workspaces", "uiWorkspace"];
+var inject = ["slots", "locale", "remote", "remote:schedule", "sessions", "workspaces", "uiWorkspace"];
 function apply(ctx) {
   ctx.effect(() => ctx.locale.register("automation.hub", i18n), "automation-hub dictionaries");
   const t = ctx.locale.bind("automation.hub");

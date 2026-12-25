@@ -1,6 +1,6 @@
 {
   "name": "dsh-automation-hub",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A DSH plugin for managing native scheduled tasks with filters, local labels, bulk actions, a calendar preview, and delivery receipts.",
   "license": "MIT",
   "author": "yuchangcq",
@@ -26,7 +26,7 @@
     "registry": "https://registry.npmjs.org/"
   },
   "engines": {
-    "dsh": "^0.3.0-rc.4",
+    "dsh": "^0.4.0-alpha.1",
     "node": ">=22.19.0"
   },
   "exports": {

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { createCatalogSource, eligible, errorKey, filterRows, localDayKey, readLabels, scheduleZone, writeLabels } from '../src/model.js'
+import { createCatalogSource, describeTasks, eligible, errorKey, filterRows, localDayKey, readLabels, scheduleZone, writeLabels } from '../src/model.js'
 
 const moduleUrl = new URL('../src/model.js', import.meta.url).href
 
@@ -27,8 +27,43 @@ test('service and validation errors map to localized message keys', () => {
   assert.equal(errorKey('not_future'), 'error.notFuture')
   assert.equal(errorKey('invalid_time_zone'), 'error.invalidZone')
   assert.equal(errorKey('schedule_execution_pending'), 'error.pending')
+  assert.equal(errorKey('workspace/not-found'), 'error.workspaceMissing')
+  assert.equal(errorKey('workspace_not_found'), 'error.workspaceMissing')
   assert.equal(errorKey('unconfirmed'), 'error.unconfirmed')
   assert.equal(errorKey('anything-new'), 'error.unknown')
+})
+
+test('task rows resolve Workspace identity by id and membership, not by title or directory', () => {
+  const workspaces = [
+    { workspaceId: 'w-a', title: '同名项目', path: '/shared', sessionIds: ['s-a'] },
+    { workspaceId: 'w-b', title: '同名项目', path: '/shared', sessionIds: ['s-b'] },
+    { workspaceId: 'w-c', title: '归档项目', path: '/c', sessionIds: [] },
+  ]
+  const sessions = { byId: { 's-loose': { cwd: '/shared' } } }
+  const task = (id, target) => ({ id, title: id, prompt: id, status: 'active', target })
+  const source = [
+    task('new-b', { kind: 'new', create: { workspaceId: 'w-b' } }),
+    task('once-a', { kind: 'new_once', sessionId: 'reserved-a', create: { workspaceId: 'w-a' } }),
+    task('session-b', { kind: 'session', sessionId: 's-b' }),
+    task('session-loose', { kind: 'session', sessionId: 's-loose' }),
+    task('directory', { kind: 'new', create: { cwd: '/shared' } }),
+    task('deleted', { kind: 'new', create: { workspaceId: 'w-gone' } }),
+    task('default', { kind: 'new_once', sessionId: 'reserved-d', create: {} }),
+  ]
+  const rows = describeTasks(source, new Map(), workspaces, sessions)
+  const byTask = Object.fromEntries(rows.map(row => [row.task.id, row]))
+  assert.deepEqual([byTask['new-b'].workspaceId, byTask['new-b'].workspace, byTask['new-b'].path, byTask['new-b'].workspaceMissing], ['w-b', '同名项目', '/shared', false])
+  assert.deepEqual([byTask['once-a'].workspaceId, byTask['once-a'].workspace, byTask['once-a'].path], ['w-a', '同名项目', '/shared'])
+  assert.deepEqual([byTask['session-b'].workspaceId, byTask['session-b'].workspace, byTask['session-b'].path], ['w-b', '同名项目', '/shared'])
+  assert.deepEqual([byTask['session-loose'].workspaceId, byTask['session-loose'].workspace, byTask['session-loose'].path], ['', '', '/shared'])
+  assert.deepEqual([byTask.directory.workspaceId, byTask.directory.workspace, byTask.directory.path], ['', '', '/shared'])
+  assert.deepEqual([byTask.deleted.workspaceId, byTask.deleted.workspace, byTask.deleted.workspaceMissing], ['w-gone', '', true])
+  assert.deepEqual([byTask.default.workspaceId, byTask.default.workspace, byTask.default.path], ['', '', ''])
+  assert.equal(describeTasks(source, new Map(), [], sessions, false).find(row => row.task.id === 'new-b').workspaceMissing, false)
+  const ids = filtered => filtered.map(row => row.task.id).sort()
+  assert.deepEqual(ids(filterRows(rows, { search: '', state: 'all', group: '', tag: '', workspace: 'w-b' })), ['new-b', 'session-b'])
+  assert.deepEqual(ids(filterRows(rows, { search: '', state: 'all', group: '', tag: '', workspace: 'w-gone' })), ['deleted'])
+  assert.deepEqual(ids(filterRows(rows, { search: '', state: 'all', group: '', tag: '', workspace: '-' })), ['default', 'directory', 'session-loose'])
 })
 
 test('catalog source exposes loading, initial error and retry states', async () => {
@@ -88,10 +123,10 @@ test('labels round-trip and hidden selections can be excluded from filtering', (
   assert.equal(saved.group, '巡检')
   assert.deepEqual(new Set(saved.tags), new Set(['重要', '日报', '夜间']))
   const rows = [
-    { task: { id: 'a', title: '日报', prompt: '巡检订单', status: 'active', target: { kind: 'session', sessionId: 's1' } }, group: '巡检', tags: ['重要'], workspace: '项目', path: '/p' },
-    { task: { id: 'b', title: '同步', prompt: '归档', status: 'paused', target: { kind: 'session', sessionId: 's2' } }, group: '', tags: [], workspace: '', path: '' },
+    { task: { id: 'a', title: '日报', prompt: '巡检订单', status: 'active', target: { kind: 'session', sessionId: 's1' } }, group: '巡检', tags: ['重要'], workspaceId: 'w1', workspace: '项目', path: '/p' },
+    { task: { id: 'b', title: '同步', prompt: '归档', status: 'paused', target: { kind: 'session', sessionId: 's2' } }, group: '', tags: [], workspaceId: '', workspace: '', path: '' },
   ]
-  assert.equal(filterRows(rows, { search: '订单', state: 'all', group: '巡检', tag: '重要', workspace: '/p' }).length, 1)
+  assert.equal(filterRows(rows, { search: '订单', state: 'all', group: '巡检', tag: '重要', workspace: 'w1' }).length, 1)
   assert.equal(filterRows(rows, { search: '', state: 'paused', group: '', tag: '', workspace: '-' })[0].task.id, 'b')
 })
 test('batch eligibility only offers actions that match task state', () => {
